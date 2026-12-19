@@ -136,6 +136,29 @@
       cursor: not-allowed;
       opacity: 0.92;
     }
+    .custom-checkbox {
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      border: 2px solid #cbd5e1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      background: #ffffff;
+      color: #ffffff;
+      transition: all 0.15s ease;
+    }
+    .choice-card.selected .custom-checkbox {
+      border-color: #0d9488;
+      background-color: #0d9488;
+    }
+    .choice-card.selected .custom-checkbox::after {
+      content: '✓';
+      font-size: 13px;
+      font-weight: 800;
+      line-height: 1;
+    }
     .custom-radio {
       width: 20px;
       height: 20px;
@@ -362,7 +385,7 @@
               </div>
               <div>
                 <div class="text-xs font-medium text-slate-500">วันที่และเวลาทำการ</div>
-                <div class="text-sm font-semibold text-slate-800">23 ธันวาคม 2570</div>
+                <div class="text-sm font-semibold text-slate-800">23 ธันวาคม 2569</div>
                 <div class="text-xs text-slate-600 font-medium">09:00 – 14:00 น. <span class="text-rose-600 font-semibold">(ปิดรับบัตรคิว 14:00 น.)</span></div>
               </div>
             </div>
@@ -479,7 +502,7 @@
         <div class="flex items-center justify-between gap-2">
           <div>
             <h1 class="text-lg font-bold text-slate-900">แบบฟอร์มจองคิวทันตกรรม</h1>
-            <p class="text-xs text-slate-500">ศาลาต้นเอียน ม.9 เกาะแต้ว • 23 ธ.ค. 2570 (09:00–14:00 น.)</p>
+            <p class="text-xs text-slate-500">ศาลาต้นเอียน ม.9 เกาะแต้ว • 23 ธ.ค. 2569 (09:00–14:00 น.)</p>
           </div>
           <span class="px-2.5 py-1 rounded-full bg-teal-50 text-teal-700 text-xs font-semibold">3 ขั้นตอนง่ายๆ</span>
         </div>
@@ -572,7 +595,7 @@
         <div class="fb-card p-4 space-y-3">
           <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
             <span class="w-6 h-6 rounded-full bg-teal-600 text-white text-xs flex items-center justify-center font-bold">3</span>
-            บริการที่ต้องการ <span class="text-rose-500">*</span>
+            บริการที่ต้องการ <span class="text-xs font-medium text-teal-700">(เลือกได้มากกว่า 1 รายการ)</span> <span class="text-rose-500">*</span>
           </h2>
 
           <div id="service-options" class="grid grid-cols-1 gap-2.5">
@@ -1008,7 +1031,7 @@
     let lastCreatedBooking = null;
     const editState = {
       bookingId: null,
-      serviceId: '',
+      serviceIds: [],
       slotId: ''
     };
 
@@ -1017,7 +1040,7 @@
       phone: '',
       address: '',
       rightId: '',
-      serviceId: '',
+      serviceIds: [],
       slotId: ''
     };
 
@@ -1143,22 +1166,63 @@
       </svg>`;
     }
 
-    function countServiceBooked(serviceId, excludeBookingId = null) {
-      return bookings.filter(b => b.id !== excludeBookingId && b.serviceId === serviceId).length;
+    function getBookingServiceIds(b) {
+      if (!b) return [];
+      if (Array.isArray(b.serviceIds) && b.serviceIds.length > 0) {
+        return b.serviceIds.filter(id => Boolean(getService(id)));
+      }
+      return String(b.serviceId || '')
+        .split(',')
+        .map(x => x.trim())
+        .filter(id => Boolean(getService(id)));
     }
 
-    // Combined count of filling + scaling in a given time slot
-    function countSlotTreatmentBooked(slotId, excludeBookingId = null) {
-      return bookings.filter(b => {
-        if (b.id === excludeBookingId) return false;
-        if (b.slotId !== slotId) return false;
-        const svc = getService(b.serviceId);
+    function countTreatmentInList(serviceIds) {
+      return (serviceIds || []).filter(id => {
+        const svc = getService(id);
         return svc && svc.countsTowardSlot;
       }).length;
     }
 
+    function formatServiceNames(serviceIds) {
+      return (serviceIds || [])
+        .map(id => getService(id))
+        .filter(Boolean)
+        .map(svc => svc.name)
+        .join(' + ');
+    }
+
+    function getServicePillClass(serviceId) {
+      if (serviceId === 'checkup') return 'bg-emerald-100 text-emerald-800';
+      if (serviceId === 'filling') return 'bg-sky-100 text-sky-800';
+      return 'bg-teal-100 text-teal-800';
+    }
+
+    function renderServicePills(serviceIds) {
+      return (serviceIds || [])
+        .map(id => getService(id))
+        .filter(Boolean)
+        .map(svc => `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${getServicePillClass(svc.id)}">${escapeHtml(svc.name)}</span>`)
+        .join(' ');
+    }
+
+    function countServiceBooked(serviceId, excludeBookingId = null) {
+      return bookings.filter(b => b.id !== excludeBookingId && getBookingServiceIds(b).includes(serviceId)).length;
+    }
+
+    // Combined count of treatment services (filling + scaling) inside a time slot.
+    // 1 person booking BOTH filling + scaling counts as +2 spots!
+    function countSlotTreatmentBooked(slotId, excludeBookingId = null) {
+      let total = 0;
+      for (const b of bookings) {
+        if (b.id === excludeBookingId || b.slotId !== slotId) continue;
+        total += countTreatmentInList(getBookingServiceIds(b));
+      }
+      return total;
+    }
+
     function countSlotCheckupBooked(slotId, excludeBookingId = null) {
-      return bookings.filter(b => b.id !== excludeBookingId && b.slotId === slotId && b.serviceId === 'checkup').length;
+      return bookings.filter(b => b.id !== excludeBookingId && b.slotId === slotId && getBookingServiceIds(b).includes('checkup')).length;
     }
 
     function isServiceFull(serviceId, excludeBookingId = null) {
@@ -1167,12 +1231,13 @@
       return countServiceBooked(serviceId, excludeBookingId) >= svc.limit;
     }
 
-    function isSlotFullForService(slotId, serviceId, excludeBookingId = null) {
-      const svc = getService(serviceId);
-      if (!svc || !svc.countsTowardSlot) return false; // ตรวจฟันไม่จำกัด
+    function isSlotFullForServices(slotId, serviceIds, excludeBookingId = null) {
+      const needed = countTreatmentInList(serviceIds);
+      if (needed === 0) return false; // ตรวจฟันอย่างเดียว = ไม่จำกัด
       const slot = getSlot(slotId);
       if (!slot) return false;
-      return countSlotTreatmentBooked(slotId, excludeBookingId) >= slot.limit;
+      const remaining = Math.max(0, slot.limit - countSlotTreatmentBooked(slotId, excludeBookingId));
+      return needed > remaining;
     }
 
     function maskPhone(phone, masked) {
@@ -1287,8 +1352,10 @@
         btn.addEventListener('click', () => {
           const svcId = btn.getAttribute('data-pick-service');
           if (!isServiceFull(svcId)) {
-            formState.serviceId = svcId;
-            if (formState.slotId && isSlotFullForService(formState.slotId, svcId)) {
+            if (!formState.serviceIds.includes(svcId)) {
+              formState.serviceIds = [...formState.serviceIds, svcId];
+            }
+            if (formState.slotId && isSlotFullForServices(formState.slotId, formState.serviceIds)) {
               formState.slotId = '';
             }
           }
@@ -1330,7 +1397,7 @@
     function renderBookingForm() {
       // Update step pills
       const step1Done = formState.fullname.trim().length >= 2 && formState.phone.replace(/\D/g, '').length >= 9 && formState.address.trim().length >= 3;
-      const step2Done = Boolean(formState.rightId && formState.serviceId);
+      const step2Done = Boolean(formState.rightId && formState.serviceIds.length > 0);
       const step3Done = Boolean(formState.slotId);
 
       const pillClass = done => done
@@ -1375,7 +1442,7 @@
         const unlimited = svc.limit === null;
         const remaining = unlimited ? null : Math.max(0, svc.limit - booked);
         const full = !unlimited && remaining === 0;
-        const selected = formState.serviceId === svc.id;
+        const selected = formState.serviceIds.includes(svc.id);
 
         const statusBadge = unlimited
           ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">ไม่จำกัด</span>`
@@ -1391,7 +1458,7 @@
             class="choice-card w-full text-left flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200 bg-white ${selected ? 'selected' : ''} ${full ? 'disabled-slot' : ''}"
           >
             <div class="flex items-center gap-3 min-w-0">
-              <span class="custom-radio"></span>
+              <span class="custom-checkbox"></span>
               <div class="w-10 h-10 rounded-xl ${svc.id === 'checkup' ? 'bg-emerald-50 ring-1 ring-emerald-200/80' : svc.id === 'filling' ? 'bg-sky-50 ring-1 ring-sky-200/80' : 'bg-teal-50 ring-1 ring-teal-200/80'} flex items-center justify-center shrink-0">
                 ${getServiceIconSvg(svc.id, 'w-7 h-7')}
               </div>
@@ -1408,10 +1475,13 @@
       serviceContainer.querySelectorAll('[data-service-id]').forEach(btn => {
         btn.addEventListener('click', () => {
           const svcId = btn.getAttribute('data-service-id');
-          if (isServiceFull(svcId)) return;
-          formState.serviceId = svcId;
-          // If previously selected slot is now full for this service, clear slot selection
-          if (formState.slotId && isSlotFullForService(formState.slotId, svcId)) {
+          if (isServiceFull(svcId) && !formState.serviceIds.includes(svcId)) return;
+          if (formState.serviceIds.includes(svcId)) {
+            formState.serviceIds = formState.serviceIds.filter(id => id !== svcId);
+          } else {
+            formState.serviceIds = [...formState.serviceIds, svcId];
+          }
+          if (formState.slotId && isSlotFullForServices(formState.slotId, formState.serviceIds)) {
             formState.slotId = '';
           }
           clearError('err-service');
@@ -1422,16 +1492,18 @@
 
       // Rule Banner above Time Slots
       const ruleBanner = document.getElementById('slot-rule-banner');
-      const activeService = getService(formState.serviceId);
-      if (!activeService) {
+      const selectedCount = formState.serviceIds.length;
+      const neededSlots = countTreatmentInList(formState.serviceIds);
+      const selectedLabel = formatServiceNames(formState.serviceIds);
+      if (selectedCount === 0) {
         ruleBanner.className = 'text-xs px-3 py-2 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 leading-relaxed';
-        ruleBanner.innerHTML = 'กรุณาเลือก <strong>บริการที่ต้องการ</strong> ด้านบน เพื่อดูช่วงเวลาที่ว่างจริง';
-      } else if (activeService.id === 'checkup') {
+        ruleBanner.innerHTML = 'กรุณาเลือก <strong>บริการที่ต้องการ</strong> ด้านบน (เลือกได้มากกว่า 1 รายการ) เพื่อดูช่วงเวลาที่ว่างจริง';
+      } else if (neededSlots === 0) {
         ruleBanner.className = 'text-xs px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 leading-relaxed';
-        ruleBanner.innerHTML = 'คุณเลือก <strong>ตรวจฟัน</strong> — สามารถจองได้ <strong>ไม่จำกัด</strong> ในทุกช่วงเวลา 09:00–14:00 น. แม้คิวอุดฟัน/ขูดหินปูนจะเต็มแล้ว';
+        ruleBanner.innerHTML = `คุณเลือก <strong>${escapeHtml(selectedLabel)}</strong> — สามารถจองได้ <strong>ไม่จำกัด</strong> ทุกช่วงเวลา 09:00–14:00 น.`;
       } else {
         ruleBanner.className = 'text-xs px-3 py-2 rounded-xl bg-teal-50 border border-teal-200 text-teal-900 leading-relaxed';
-        ruleBanner.innerHTML = `คุณเลือก <strong>${escapeHtml(activeService.name)}</strong> — โควตาแต่ละช่วงเวลานับรวม <strong>อุดฟัน + ขูดหินปูน</strong> ช่วงใดเต็มจะไม่สามารถกดเลือกได้`;
+        ruleBanner.innerHTML = `คุณเลือก <strong>${escapeHtml(selectedLabel)}</strong> — ใช้โควตาช่วงเวลารวม <strong>${neededSlots} คิว</strong> (หักอุดฟัน/ขูดหินปูนอย่างละ 1 คิว)`;
       }
 
       // Render Time Slots
@@ -1440,24 +1512,28 @@
         const used = countSlotTreatmentBooked(slot.id);
         const remaining = Math.max(0, slot.limit - used);
         const treatmentFull = remaining === 0;
-        const isCheckup = activeService && activeService.id === 'checkup';
-        const disabled = activeService ? (!isCheckup && treatmentFull) : treatmentFull;
+        const onlyCheckup = selectedCount > 0 && neededSlots === 0;
+        const notEnough = selectedCount > 0 && neededSlots > 0 && neededSlots > remaining;
+        const disabled = selectedCount > 0 ? (!onlyCheckup && notEnough) : treatmentFull;
         const selected = formState.slotId === slot.id;
 
         let badgeHtml = '';
         let subText = '';
 
-        if (isCheckup) {
+        if (onlyCheckup) {
           badgeHtml = `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">จองได้ไม่จำกัด</span>`;
           subText = treatmentFull
             ? 'คิวอุด/ขูดเต็มแล้ว แต่ตรวจฟันจองได้'
             : `เปิดรับตรวจฟันไม่จำกัด (อุด/ขูดว่าง ${remaining})`;
         } else if (treatmentFull) {
           badgeHtml = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white">คิวเต็มแล้ว</span>`;
-          subText = `อุดฟัน+ขูดหินปูน ครบ ${slot.limit}/${slot.limit} คน`;
+          subText = `อุดฟัน+ขูดหินปูน ครบ ${slot.limit}/${slot.limit} คิว`;
+        } else if (notEnough) {
+          badgeHtml = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white">ไม่พอ (${remaining}/${neededSlots})</span>`;
+          subText = `เหลือว่าง ${remaining} คิว ไม่พอสำหรับ ${neededSlots} บริการที่เลือก`;
         } else {
-          badgeHtml = `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-teal-100 text-teal-800">ว่าง ${remaining}/${slot.limit} คน</span>`;
-          subText = `จองแล้ว ${used} จาก ${slot.limit} คน (นับรวมอุด/ขูด)`;
+          badgeHtml = `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-teal-100 text-teal-800">ว่าง ${remaining}/${slot.limit} คิว</span>`;
+          subText = `จองแล้ว ${used} จาก ${slot.limit} คิว (นับรวมอุด/ขูด)`;
         }
 
         return `
@@ -1484,13 +1560,13 @@
       slotsContainer.querySelectorAll('[data-slot-id]').forEach(btn => {
         btn.addEventListener('click', () => {
           const slotId = btn.getAttribute('data-slot-id');
-          if (!formState.serviceId) {
-            showError('err-service', 'กรุณาเลือกบริการที่ต้องการก่อนเลือกช่วงเวลา');
+          if (formState.serviceIds.length === 0) {
+            showError('err-service', 'กรุณาเลือกบริการที่ต้องการอย่างน้อย 1 รายการก่อน');
             showToast('กรุณาเลือกบริการก่อนครับ');
             document.getElementById('service-options').scrollIntoView({ behavior: 'smooth', block: 'center' });
             return;
           }
-          if (isSlotFullForService(slotId, formState.serviceId)) return;
+          if (isSlotFullForServices(slotId, formState.serviceIds)) return;
           formState.slotId = slotId;
           clearError('err-slot');
           renderBookingForm();
@@ -1499,15 +1575,15 @@
 
       // Summary Preview before submit
       const summary = document.getElementById('booking-summary-preview');
-      if (formState.serviceId && formState.slotId) {
-        const svc = getService(formState.serviceId);
+      if (formState.serviceIds.length > 0 && formState.slotId) {
         const slot = getSlot(formState.slotId);
         const right = getRight(formState.rightId);
+        const usedQuota = countTreatmentInList(formState.serviceIds);
         summary.classList.remove('hidden');
         summary.innerHTML = `
-          <div class="font-bold text-teal-950">สรุปรายการที่คุณเลือก</div>
-          <div>บริการ: <strong>${escapeHtml(svc.name)}</strong> • ช่วงเวลา: <strong>${escapeHtml(slot.label)}</strong></div>
-          <div>สิทธิ: <strong>${right ? escapeHtml(right.label) : 'ยังไม่ได้เลือก'}</strong></div>
+          <div class="font-bold text-teal-950">สรุปรายการที่คุณเลือก (${formState.serviceIds.length} บริการ)</div>
+          <div>บริการ: <strong>${escapeHtml(formatServiceNames(formState.serviceIds))}</strong> ${usedQuota > 0 ? `<span class="text-teal-700">(หักช่วงเวลา ${usedQuota} คิว)</span>` : '<span class="text-emerald-700">(ไม่หักคิวช่วงเวลา)</span>'}</div>
+          <div>ช่วงเวลา: <strong>${escapeHtml(slot.label)}</strong> • สิทธิ: <strong>${right ? escapeHtml(right.label) : 'ยังไม่ได้เลือก'}</strong></div>
         `;
       } else {
         summary.classList.add('hidden');
@@ -1562,19 +1638,24 @@
         valid = false;
       } else clearError('err-right');
 
-      if (!formState.serviceId) {
-        showError('err-service', 'กรุณาเลือกบริการที่ต้องการ');
+      if (formState.serviceIds.length === 0) {
+        showError('err-service', 'กรุณาเลือกบริการที่ต้องการอย่างน้อย 1 รายการ');
         valid = false;
-      } else if (isServiceFull(formState.serviceId)) {
-        showError('err-service', 'บริการที่เลือกมีคิวเต็มแล้ว กรุณาเลือกบริการอื่น');
-        valid = false;
-      } else clearError('err-service');
+      } else {
+        const fullPicked = formState.serviceIds.find(id => isServiceFull(id));
+        if (fullPicked) {
+          showError('err-service', `บริการ "${getService(fullPicked).name}" คิวเต็มแล้ว กรุณานำออก`);
+          valid = false;
+        } else {
+          clearError('err-service');
+        }
+      }
 
       if (!formState.slotId) {
         showError('err-slot', 'กรุณาเลือกช่วงเวลาที่รับคิว');
         valid = false;
-      } else if (isSlotFullForService(formState.slotId, formState.serviceId)) {
-        showError('err-slot', 'ช่วงเวลานี้คิวเต็มแล้ว กรุณาเลือกช่วงเวลาอื่น');
+      } else if (isSlotFullForServices(formState.slotId, formState.serviceIds)) {
+        showError('err-slot', 'ช่วงเวลานี้คิวไม่พอสำหรับบริการที่เลือก กรุณาเลือกช่วงเวลาอื่น');
         valid = false;
       } else clearError('err-slot');
 
@@ -1598,7 +1679,8 @@
             phone: phoneDigits,
             address: addressVal,
             rightId: formState.rightId,
-            serviceId: formState.serviceId,
+            serviceIds: formState.serviceIds,
+            serviceId: formState.serviceIds.join(','),
             slotId: formState.slotId
           });
           if (!data.ok) {
@@ -1627,7 +1709,9 @@
           phone: phoneDigits,
           address: addressVal,
           rightId: formState.rightId,
-          serviceId: formState.serviceId,
+          serviceIds: [...formState.serviceIds],
+          serviceId: formState.serviceIds.join(','),
+          serviceName: formatServiceNames(formState.serviceIds),
           slotId: formState.slotId,
           createdAt: `2026-12-19 ${hh}:${mm}`
         };
@@ -1642,7 +1726,7 @@
       formState.phone = '';
       formState.address = '';
       formState.rightId = '';
-      formState.serviceId = '';
+      formState.serviceIds = [];
       formState.slotId = '';
 
       renderAll();
@@ -1666,7 +1750,7 @@
         </div>
         <div class="flex items-start justify-between gap-3">
           <span class="text-slate-500 shrink-0">บริการ</span>
-          <span class="font-bold text-teal-800 text-right">${svc ? escapeHtml(svc.name) : '-'}</span>
+          <span class="flex flex-wrap justify-end gap-1">${renderServicePills(getBookingServiceIds(record))}</span>
         </div>
         <div class="flex items-start justify-between gap-3">
           <span class="text-slate-500 shrink-0">ช่วงเวลา</span>
@@ -1678,7 +1762,7 @@
         </div>
         <div class="flex items-start justify-between gap-3">
           <span class="text-slate-500 shrink-0">สถานที่</span>
-          <span class="text-slate-800 text-right">ศาลาต้นเอียน ม.9 เกาะแต้ว อ.เมือง จ.สงขลา<br/><span class="text-xs text-slate-500">23 ธ.ค. 2570 • ปิดรับบัตรคิว 14:00 น.</span></span>
+          <span class="text-slate-800 text-right">ศาลาต้นเอียน ม.9 เกาะแต้ว อ.เมือง จ.สงขลา<br/><span class="text-xs text-slate-500">23 ธ.ค. 2569 • ปิดรับบัตรคิว 14:00 น.</span></span>
         </div>
       `;
 
@@ -1738,18 +1822,20 @@
       `;
 
       const cardsHtml = matches.map(b => {
-        const svc = getService(b.serviceId);
+        const svcIds = getBookingServiceIds(b);
+        const primarySvc = svcIds[0] || '';
         const slot = getSlot(b.slotId);
         const right = getRight(b.rightId);
-
-        const pillStyle = b.serviceId === 'checkup'
-          ? 'bg-emerald-100 text-emerald-800'
-          : b.serviceId === 'filling'
-            ? 'bg-sky-100 text-sky-800'
-            : 'bg-teal-100 text-teal-800';
+        const borderCls = svcIds.length > 1
+          ? 'border-teal-600'
+          : primarySvc === 'checkup'
+            ? 'border-emerald-500'
+            : primarySvc === 'filling'
+              ? 'border-sky-500'
+              : 'border-teal-600';
 
         return `
-          <article class="fb-card p-4 space-y-2.5 border-l-4 ${b.serviceId === 'checkup' ? 'border-emerald-500' : b.serviceId === 'filling' ? 'border-sky-500' : 'border-teal-600'}">
+          <article class="fb-card p-4 space-y-2.5 border-l-4 ${borderCls}">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
@@ -1758,9 +1844,9 @@
                 </div>
                 <div class="text-xs text-slate-500 mt-0.5">เบอร์โทร: ${escapeHtml(maskPhone(b.phone, b.phoneMasked))} • ${escapeHtml(b.address)}</div>
               </div>
-              <span class="shrink-0 px-2.5 py-1 rounded-full text-xs font-bold ${pillStyle}">
-                ${svc ? escapeHtml(svc.name) : '-'}
-              </span>
+              <div class="flex flex-wrap justify-end gap-1 shrink-0 max-w-[46%]">
+                ${renderServicePills(svcIds)}
+              </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-xs">
@@ -1803,7 +1889,7 @@
       const target = bookings.find(b => b.id === bookingId);
       if (!target) return;
       editState.bookingId = target.id;
-      editState.serviceId = target.serviceId;
+      editState.serviceIds = [...getBookingServiceIds(target)];
       editState.slotId = target.slotId;
       document.getElementById('edit-error').classList.add('hidden');
       const wrap = document.getElementById('edit-phone-verify-wrap');
@@ -1826,33 +1912,33 @@
       const target = bookings.find(b => b.id === editState.bookingId);
       if (!target) return;
 
-      const curSvc = getService(target.serviceId);
+      const curSvcIds = getBookingServiceIds(target);
       const curSlot = getSlot(target.slotId);
       document.getElementById('edit-modal-subtitle').textContent = `รหัสคิว ${target.id} • ${target.name}`;
       document.getElementById('edit-current-summary').innerHTML = `
         <div class="font-semibold text-slate-800">คิวปัจจุบันของคุณ</div>
-        <div>บริการ: <strong>${curSvc ? escapeHtml(curSvc.name) : '-'}</strong> • ช่วงเวลา: <strong>${curSlot ? escapeHtml(curSlot.label) : '-'}</strong></div>
+        <div>บริการ: <strong>${escapeHtml(formatServiceNames(curSvcIds) || '-')}</strong> • ช่วงเวลา: <strong>${curSlot ? escapeHtml(curSlot.label) : '-'}</strong></div>
       `;
 
-      // Render service choices excluding current booking itself
+      // Render multi-select service choices excluding current booking itself
       const svcContainer = document.getElementById('edit-service-options');
       svcContainer.innerHTML = SERVICES.map(svc => {
         const booked = countServiceBooked(svc.id, target.id);
         const unlimited = svc.limit === null;
         const remaining = unlimited ? null : Math.max(0, svc.limit - booked);
         const full = !unlimited && remaining === 0;
-        const selected = editState.serviceId === svc.id;
+        const selected = editState.serviceIds.includes(svc.id);
         return `
           <button
             type="button"
             data-edit-svc="${svc.id}"
-            ${full ? 'disabled' : ''}
-            class="choice-card w-full text-left flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-white ${selected ? 'selected' : ''} ${full ? 'disabled-slot' : ''}"
+            ${full && !selected ? 'disabled' : ''}
+            class="choice-card w-full text-left flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-white ${selected ? 'selected' : ''} ${full && !selected ? 'disabled-slot' : ''}"
           >
             <div class="flex items-center gap-2.5 min-w-0">
-              <span class="custom-radio"></span>
+              <span class="custom-checkbox"></span>
               <span class="w-8 h-8 rounded-lg bg-slate-50 flex items-center justify-center shrink-0">${getServiceIconSvg(svc.id, 'w-6 h-6')}</span>
-              <span class="text-sm font-bold ${full ? 'text-rose-800' : 'text-slate-900'}">${escapeHtml(svc.name)}</span>
+              <span class="text-sm font-bold ${full && !selected ? 'text-rose-800' : 'text-slate-900'}">${escapeHtml(svc.name)}</span>
             </div>
             <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${unlimited ? 'bg-emerald-100 text-emerald-800' : full ? 'bg-rose-600 text-white' : 'bg-teal-100 text-teal-800'}">
               ${unlimited ? 'ไม่จำกัด' : full ? 'เต็มแล้ว' : `ว่าง ${remaining}`}
@@ -1864,9 +1950,14 @@
       svcContainer.querySelectorAll('[data-edit-svc]').forEach(btn => {
         btn.addEventListener('click', () => {
           const svcId = btn.getAttribute('data-edit-svc');
-          if (isServiceFull(svcId, target.id)) return;
-          editState.serviceId = svcId;
-          if (editState.slotId && isSlotFullForService(editState.slotId, svcId, target.id)) {
+          const already = editState.serviceIds.includes(svcId);
+          if (!already && isServiceFull(svcId, target.id)) return;
+          if (already) {
+            editState.serviceIds = editState.serviceIds.filter(id => id !== svcId);
+          } else {
+            editState.serviceIds = [...editState.serviceIds, svcId];
+          }
+          if (editState.slotId && isSlotFullForServices(editState.slotId, editState.serviceIds, target.id)) {
             editState.slotId = '';
           }
           document.getElementById('edit-error').classList.add('hidden');
@@ -1874,12 +1965,15 @@
         });
       });
 
-      const activeSvc = getService(editState.serviceId);
+      const neededSlots = countTreatmentInList(editState.serviceIds);
+      const onlyCheckup = editState.serviceIds.length > 0 && neededSlots === 0;
       const noteEl = document.getElementById('edit-slot-rule-note');
-      if (activeSvc && activeSvc.id === 'checkup') {
+      if (editState.serviceIds.length === 0) {
+        noteEl.innerHTML = 'กรุณาเลือกบริการอย่างน้อย 1 รายการ (ติ๊กเลือกได้หลายรายการ)';
+      } else if (onlyCheckup) {
         noteEl.innerHTML = 'บริการ <strong>ตรวจฟัน</strong> เลือกได้ทุกช่วงเวลา 09:00–14:00 น. (ไม่จำกัดคิว)';
       } else {
-        noteEl.innerHTML = 'แสดงเฉพาะช่วงเวลาที่ว่างจริงสำหรับ <strong>อุดฟัน / ขูดหินปูน</strong> (หักคิวเดิมของคุณออกให้แล้ว)';
+        noteEl.innerHTML = `ต้องใช้โควตาช่วงเวลารวม <strong>${neededSlots} คิว</strong> (หักคิวเดิมของคุณออกให้แล้ว)`;
       }
 
       const slotContainer = document.getElementById('edit-slot-options');
@@ -1887,8 +1981,8 @@
         const used = countSlotTreatmentBooked(slot.id, target.id);
         const remaining = Math.max(0, slot.limit - used);
         const treatmentFull = remaining === 0;
-        const isCheckup = activeSvc && activeSvc.id === 'checkup';
-        const disabled = !isCheckup && treatmentFull;
+        const notEnough = neededSlots > 0 && neededSlots > remaining;
+        const disabled = !onlyCheckup && notEnough;
         const selected = editState.slotId === slot.id;
         const isOriginal = target.slotId === slot.id;
 
@@ -1906,8 +2000,8 @@
                 ${isOriginal ? '<div class="text-[10px] text-sky-700 font-medium">ช่วงเวลาเดิมของคุณ</div>' : ''}
               </div>
             </div>
-            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${isCheckup ? 'bg-emerald-100 text-emerald-800' : disabled ? 'bg-rose-600 text-white' : 'bg-teal-100 text-teal-800'}">
-              ${isCheckup ? 'จองได้ไม่จำกัด' : disabled ? 'คิวเต็มแล้ว' : `ว่าง ${remaining}/${slot.limit}`}
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${onlyCheckup ? 'bg-emerald-100 text-emerald-800' : disabled ? 'bg-rose-600 text-white' : 'bg-teal-100 text-teal-800'}">
+              ${onlyCheckup ? 'จองได้ไม่จำกัด' : treatmentFull ? 'คิวเต็มแล้ว' : notEnough ? `ไม่พอ (${remaining}/${neededSlots})` : `ว่าง ${remaining}/${slot.limit}`}
             </span>
           </button>
         `;
@@ -1916,7 +2010,7 @@
       slotContainer.querySelectorAll('[data-edit-slot]').forEach(btn => {
         btn.addEventListener('click', () => {
           const slotId = btn.getAttribute('data-edit-slot');
-          if (isSlotFullForService(slotId, editState.serviceId, target.id)) return;
+          if (isSlotFullForServices(slotId, editState.serviceIds, target.id)) return;
           editState.slotId = slotId;
           document.getElementById('edit-error').classList.add('hidden');
           renderEditModal();
@@ -1931,27 +2025,28 @@
       const saveBtn = document.getElementById('edit-btn-save');
       errEl.classList.add('hidden');
 
-      if (!editState.serviceId || !editState.slotId) {
-        errEl.textContent = 'กรุณาเลือกทั้งบริการและช่วงเวลาที่ต้องการเปลี่ยน';
+      if (editState.serviceIds.length === 0 || !editState.slotId) {
+        errEl.textContent = 'กรุณาเลือกบริการอย่างน้อย 1 รายการและช่วงเวลาที่ต้องการเปลี่ยน';
         errEl.classList.remove('hidden');
         return;
       }
-      if (isServiceFull(editState.serviceId, target.id)) {
-        errEl.textContent = 'บริการที่เลือกเต็มแล้ว กรุณาเลือกบริการอื่น';
+      const fullPicked = editState.serviceIds.find(id => isServiceFull(id, target.id));
+      if (fullPicked) {
+        errEl.textContent = `บริการ "${getService(fullPicked).name}" เต็มแล้ว กรุณานำออก`;
         errEl.classList.remove('hidden');
         return;
       }
-      if (isSlotFullForService(editState.slotId, editState.serviceId, target.id)) {
-        errEl.textContent = 'ช่วงเวลาที่เลือกเต็มแล้ว กรุณาเลือกช่วงเวลาอื่น';
+      if (isSlotFullForServices(editState.slotId, editState.serviceIds, target.id)) {
+        errEl.textContent = 'ช่วงเวลาที่เลือกมีคิวว่างไม่เพียงพอ กรุณาเลือกช่วงเวลาอื่น';
         errEl.classList.remove('hidden');
         return;
       }
 
-      const oldSvc = getService(target.serviceId);
+      const oldSvcIds = getBookingServiceIds(target);
       const oldSlot = getSlot(target.slotId);
-      const newSvc = getService(editState.serviceId);
-      const newSlot = getSlot(editState.slotId);
-      const unchanged = target.serviceId === editState.serviceId && target.slotId === editState.slotId;
+      const newSvcKey = [...editState.serviceIds].sort().join(',');
+      const oldSvcKey = [...oldSvcIds].sort().join(',');
+      const unchanged = oldSvcKey === newSvcKey && target.slotId === editState.slotId;
 
       if (unchanged) {
         closeEditModal();
@@ -1972,7 +2067,8 @@
           const data = await postLiveApi({
             action: 'reschedule',
             id: target.id,
-            serviceId: editState.serviceId,
+            serviceIds: editState.serviceIds,
+            serviceId: editState.serviceIds.join(','),
             slotId: editState.slotId,
             phoneLast4: last4
           });
@@ -1984,7 +2080,7 @@
           bookings = Array.isArray(data.bookings) ? data.bookings : bookings;
           closeEditModal();
           renderAll();
-          showToast(`เปลี่ยนคิวสำเร็จ! คืนคิว ${oldSvc ? oldSvc.name : ''} (${oldSlot ? oldSlot.shortLabel : ''}) เป็นว่างแล้ว`);
+          showToast(`เปลี่ยนคิวสำเร็จ! คืนคิว ${formatServiceNames(oldSvcIds)} (${oldSlot ? oldSlot.shortLabel : ''}) เป็นว่างแล้ว`);
         } catch (err) {
           errEl.textContent = 'เชื่อมต่อ Google Sheets ไม่ได้ กรุณาลองอีกครั้ง';
           errEl.classList.remove('hidden');
@@ -1995,12 +2091,14 @@
         return;
       }
 
-      target.serviceId = editState.serviceId;
+      target.serviceIds = [...editState.serviceIds];
+      target.serviceId = editState.serviceIds.join(',');
+      target.serviceName = formatServiceNames(editState.serviceIds);
       target.slotId = editState.slotId;
       saveBookings();
       closeEditModal();
       renderAll();
-      showToast(`เปลี่ยนคิวสำเร็จ! คืนคิว ${oldSvc ? oldSvc.name : ''} (${oldSlot ? oldSlot.shortLabel : ''}) เป็นว่างแล้ว → ใหม่: ${newSvc.name} (${newSlot.shortLabel})`);
+      showToast(`เปลี่ยนคิวสำเร็จ! คืนคิว ${formatServiceNames(oldSvcIds)} (${oldSlot ? oldSlot.shortLabel : ''}) เป็นว่างแล้ว`);
     }
 
     function renderAll() {
