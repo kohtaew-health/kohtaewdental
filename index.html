@@ -131,10 +131,17 @@
       box-shadow: 0 0 0 1.5px #0d9488;
     }
     .choice-card.disabled-slot {
-      background-color: #fff1f2;
-      border-color: #fecdd3;
+      background-color: #f1f5f9;
+      border-color: #cbd5e1;
+      color: #94a3b8;
       cursor: not-allowed;
-      opacity: 0.92;
+      opacity: 0.78;
+      filter: grayscale(100%);
+    }
+    .choice-card.disabled-slot .custom-checkbox,
+    .choice-card.disabled-slot .custom-radio {
+      background-color: #e2e8f0;
+      border-color: #cbd5e1;
     }
     .custom-checkbox {
       width: 22px;
@@ -1166,6 +1173,18 @@
       </svg>`;
     }
 
+    function getBookingSlotId(b) {
+      if (!b) return '';
+      const raw = String(b.slotId || '').trim();
+      if (TIME_SLOTS.some(t => t.id === raw)) return raw;
+      const lbl = String(b.slotLabel || '').trim();
+      if (lbl.includes('09:00') || lbl.startsWith('9:')) return '09-10';
+      if (lbl.startsWith('10:00') || lbl.includes('10:00 – 11')) return '10-11';
+      if (lbl.startsWith('11:00') || lbl.includes('11:00 – 12')) return '11-12';
+      if (lbl.startsWith('12:00') || lbl.includes('12:00 – 14')) return '12-14';
+      return raw;
+    }
+
     function getBookingServiceIds(b) {
       if (!b) return [];
       if (Array.isArray(b.serviceIds) && b.serviceIds.length > 0) {
@@ -1215,14 +1234,14 @@
     function countSlotTreatmentBooked(slotId, excludeBookingId = null) {
       let total = 0;
       for (const b of bookings) {
-        if (b.id === excludeBookingId || b.slotId !== slotId) continue;
+        if (b.id === excludeBookingId || getBookingSlotId(b) !== slotId) continue;
         total += countTreatmentInList(getBookingServiceIds(b));
       }
       return total;
     }
 
     function countSlotCheckupBooked(slotId, excludeBookingId = null) {
-      return bookings.filter(b => b.id !== excludeBookingId && b.slotId === slotId && getBookingServiceIds(b).includes('checkup')).length;
+      return bookings.filter(b => b.id !== excludeBookingId && getBookingSlotId(b) === slotId && getBookingServiceIds(b).includes('checkup')).length;
     }
 
     function isServiceFull(serviceId, excludeBookingId = null) {
@@ -1300,7 +1319,7 @@
         const badgeHtml = unlimited
           ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">ไม่จำกัดคิว</span>`
           : full
-            ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-700">คิวเต็มแล้ว</span>`
+            ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-600">คิวเต็มแล้ว</span>`
             : `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-100 text-teal-800">ว่าง ${remaining} / ${svc.limit} คิว</span>`;
 
         const barColor = full ? 'bg-rose-500' : (svc.id === 'filling' ? 'bg-sky-500' : 'bg-teal-500');
@@ -1377,7 +1396,7 @@
             <div class="flex items-center justify-between gap-2">
               <span class="font-bold text-sm ${full ? 'text-rose-800' : 'text-slate-800'}">${escapeHtml(slot.label)}</span>
               ${full
-                ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white">คิวเต็มแล้ว</span>`
+                ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-500 text-white">คิวเต็มแล้ว</span>`
                 : `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">ว่าง ${remaining}/${slot.limit}</span>`
               }
             </div>
@@ -1447,7 +1466,7 @@
         const statusBadge = unlimited
           ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">ไม่จำกัด</span>`
           : full
-            ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white">คิวเต็มแล้ว</span>`
+            ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-500 text-white">คิวเต็มแล้ว</span>`
             : `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-teal-100 text-teal-800">เหลือ ${remaining} คิว</span>`;
 
         return `
@@ -1463,7 +1482,7 @@
                 ${getServiceIconSvg(svc.id, 'w-7 h-7')}
               </div>
               <div class="min-w-0">
-                <div class="text-sm font-bold ${full ? 'text-rose-800' : 'text-slate-900'}">${escapeHtml(svc.name)} ${unlimited ? '(ไม่จำกัด)' : `(${svc.limit} คิว)`}</div>
+                <div class="text-sm font-bold ${full ? 'text-slate-500' : 'text-slate-900'}">${escapeHtml(svc.name)} ${unlimited ? '(ไม่จำกัด)' : `(${svc.limit} คิว)`}</div>
                 <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(svc.desc)}</div>
               </div>
             </div>
@@ -1526,10 +1545,10 @@
             ? 'คิวอุด/ขูดเต็มแล้ว แต่ตรวจฟันจองได้'
             : `เปิดรับตรวจฟันไม่จำกัด (อุด/ขูดว่าง ${remaining})`;
         } else if (treatmentFull) {
-          badgeHtml = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white">คิวเต็มแล้ว</span>`;
+          badgeHtml = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-500 text-white">คิวเต็มแล้ว</span>`;
           subText = `อุดฟัน+ขูดหินปูน ครบ ${slot.limit}/${slot.limit} คิว`;
         } else if (notEnough) {
-          badgeHtml = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white">ไม่พอ (${remaining}/${neededSlots})</span>`;
+          badgeHtml = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-500 text-white">ไม่พอ (${remaining}/${neededSlots})</span>`;
           subText = `เหลือว่าง ${remaining} คิว ไม่พอสำหรับ ${neededSlots} บริการที่เลือก`;
         } else {
           badgeHtml = `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-teal-100 text-teal-800">ว่าง ${remaining}/${slot.limit} คิว</span>`;
@@ -1546,11 +1565,11 @@
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2">
                 <span class="custom-radio"></span>
-                <span class="text-sm font-bold ${disabled ? 'text-rose-800' : 'text-slate-900'}">${escapeHtml(slot.label)}</span>
+                <span class="text-sm font-bold ${disabled ? 'text-slate-500' : 'text-slate-900'}">${escapeHtml(slot.label)}</span>
               </div>
             </div>
             <div class="pl-7 flex flex-wrap items-center justify-between gap-1.5">
-              <span class="text-[11px] ${disabled ? 'text-rose-700 font-medium' : 'text-slate-500'}">${escapeHtml(subText)}</span>
+              <span class="text-[11px] ${disabled ? 'text-slate-400 font-medium' : 'text-slate-500'}">${escapeHtml(subText)}</span>
               ${badgeHtml}
             </div>
           </button>
@@ -1824,7 +1843,7 @@
       const cardsHtml = matches.map(b => {
         const svcIds = getBookingServiceIds(b);
         const primarySvc = svcIds[0] || '';
-        const slot = getSlot(b.slotId);
+        const slot = getSlot(getBookingSlotId(b));
         const right = getRight(b.rightId);
         const borderCls = svcIds.length > 1
           ? 'border-teal-600'
@@ -1890,7 +1909,7 @@
       if (!target) return;
       editState.bookingId = target.id;
       editState.serviceIds = [...getBookingServiceIds(target)];
-      editState.slotId = target.slotId;
+      editState.slotId = getBookingSlotId(target);
       document.getElementById('edit-error').classList.add('hidden');
       const wrap = document.getElementById('edit-phone-verify-wrap');
       const inp = document.getElementById('edit-phone-last4');
@@ -1913,7 +1932,7 @@
       if (!target) return;
 
       const curSvcIds = getBookingServiceIds(target);
-      const curSlot = getSlot(target.slotId);
+      const curSlot = getSlot(getBookingSlotId(target));
       document.getElementById('edit-modal-subtitle').textContent = `รหัสคิว ${target.id} • ${target.name}`;
       document.getElementById('edit-current-summary').innerHTML = `
         <div class="font-semibold text-slate-800">คิวปัจจุบันของคุณ</div>
@@ -1938,7 +1957,7 @@
             <div class="flex items-center gap-2.5 min-w-0">
               <span class="custom-checkbox"></span>
               <span class="w-8 h-8 rounded-lg bg-slate-50 flex items-center justify-center shrink-0">${getServiceIconSvg(svc.id, 'w-6 h-6')}</span>
-              <span class="text-sm font-bold ${full && !selected ? 'text-rose-800' : 'text-slate-900'}">${escapeHtml(svc.name)}</span>
+              <span class="text-sm font-bold ${full && !selected ? 'text-slate-500' : 'text-slate-900'}">${escapeHtml(svc.name)}</span>
             </div>
             <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${unlimited ? 'bg-emerald-100 text-emerald-800' : full ? 'bg-rose-600 text-white' : 'bg-teal-100 text-teal-800'}">
               ${unlimited ? 'ไม่จำกัด' : full ? 'เต็มแล้ว' : `ว่าง ${remaining}`}
@@ -1984,7 +2003,7 @@
         const notEnough = neededSlots > 0 && neededSlots > remaining;
         const disabled = !onlyCheckup && notEnough;
         const selected = editState.slotId === slot.id;
-        const isOriginal = target.slotId === slot.id;
+        const isOriginal = getBookingSlotId(target) === slot.id;
 
         return `
           <button
@@ -1996,7 +2015,7 @@
             <div class="flex items-center gap-2 min-w-0">
               <span class="custom-radio"></span>
               <div>
-                <div class="text-sm font-bold ${disabled ? 'text-rose-800' : 'text-slate-900'}">${escapeHtml(slot.label)}</div>
+                <div class="text-sm font-bold ${disabled ? 'text-slate-500' : 'text-slate-900'}">${escapeHtml(slot.label)}</div>
                 ${isOriginal ? '<div class="text-[10px] text-sky-700 font-medium">ช่วงเวลาเดิมของคุณ</div>' : ''}
               </div>
             </div>
@@ -2043,10 +2062,10 @@
       }
 
       const oldSvcIds = getBookingServiceIds(target);
-      const oldSlot = getSlot(target.slotId);
+      const oldSlot = getSlot(getBookingSlotId(target));
       const newSvcKey = [...editState.serviceIds].sort().join(',');
       const oldSvcKey = [...oldSvcIds].sort().join(',');
-      const unchanged = oldSvcKey === newSvcKey && target.slotId === editState.slotId;
+      const unchanged = oldSvcKey === newSvcKey && getBookingSlotId(target) === editState.slotId;
 
       if (unchanged) {
         closeEditModal();
